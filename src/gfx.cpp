@@ -171,6 +171,12 @@ void Gfx::dim(float f) {
   for (int i = 0; i < SW * SH; i++) fb[i] = mixColor(fb[i], rgb(0, 0, 0), f);
 }
 
+void Gfx::tint(u32 c, float a) {
+  a = clampf(a, 0, 1);
+  if (a <= 0) return;
+  for (int i = 0; i < SW * SH; i++) fb[i] = mixColor(fb[i], c, a);
+}
+
 void Gfx::scanlines(float a) {
   for (int y = 0; y < SH; y += 2) {
     u32* row = fb + y * SW;

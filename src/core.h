@@ -60,7 +60,8 @@ inline Vec3 norm(const Vec3& a) { float l = vlen(a); return l > 0.0001f ? a * (1
 inline Vec3 vlerp(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
 
 enum Key {
-  K_LEFT, K_RIGHT, K_UP, K_DOWN, K_A, K_B, K_START, K_MENU, K_CAML, K_CAMR, K_COUNT
+  K_LEFT, K_RIGHT, K_UP, K_DOWN, K_A, K_B, K_START, K_MENU, K_CAML, K_CAMR,
+  K_JUMP, K_LOCK, K_SPRINT, K_COUNT
 };
 
 struct Input {

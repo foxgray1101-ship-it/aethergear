@@ -235,7 +235,7 @@ void cinemaStart(int id) {
 void cinemaUpdate(Game& g, float dt) {
   if (!cinemaActive) return;
   ct += dt;
-  if (g.in.p(K_START) && ct > 2.0f) ct = total + 1.0f;
+  if ((g.in.h(K_START) || g.in.h(K_A)) && ct > 2.0f) ct = total + 1.0f;
   if (ct >= total) cinemaActive = false;
 }
 

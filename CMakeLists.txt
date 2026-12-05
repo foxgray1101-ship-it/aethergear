@@ -13,6 +13,9 @@ add_executable(aethergear
   src/audio.cpp
   src/content.cpp
   src/world.cpp
+  src/world_draw.cpp
+  src/hud.cpp
+  src/journal.cpp
   src/cinema.cpp
   src/battle.cpp
   src/trials.cpp

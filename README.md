@@ -1,59 +1,105 @@
 # AETHERGEAR — Echoes of the Fall
 
-**An original mech JRPG in C++17, built with SDL2 and shipped to the browser as WebAssembly.**
+**An original open-air action-adventure in C++17 / SDL2, shipped to the browser as WebAssembly.**
 
 Seventeen memory shards. One Gear. One choice.
 
-> This is an original homage to the presentation and feel of late-90s / early-2000s
-> console mech JRPGs. It contains no code, art, music, names, story, or trademarks from
-> any commercial game. It is not affiliated with Square, Enix, or any publisher.
-
 Live build: **https://foxgray1101-ship-it.github.io/aethergear/**
+
+> Original work. No code, art, music, names, story or trademarks from any commercial
+> game are used. It is not affiliated with any publisher.
 
 ---
 
+## What changed in this version
+
+The game has been rebuilt around the language of familiar console adventures:
+
+- **Zelda-style combat and exploration** — hearts, sword combo, hold-to-shield, dodge roll
+  with invulnerability frames, lock-on targeting, enemy wind-ups, a heart-container chest,
+  a pond, a forest, day/night, and a plaza full of memory pedestals.
+- **Elder Scrolls-style guidance** — a top compass with a gold quest marker, a live
+  minimap, a quest tracker, context prompts, and a four-tab **Journal** (Quest, Shards,
+  Controls, Map) that pauses the world.
+- **Mario-style movement** — acceleration and friction instead of instant snapping,
+  sprint with stamina, a readable jump arc, snappy collision, and responsive platforming
+  in the trials.
+- **Clear onboarding** — a HOW TO PLAY screen, a first-run control toast, signposts with
+  real tips, "Heart Container" and "Shard Restored" banners, and an explicit objective at
+  every stage.
+- **Fixes** — cinematic skipping now works, Continue resumes correctly, death returns you
+  to the plaza without losing shards, attacks and damage have hit feedback, interaction is
+  context-sensitive, and every trial is retryable.
+
+### Design references
+
+These shaped the *conventions*, not the content:
+
+- Elder Scrolls topic — open exploration, compass, journal and quest tracking:
+  <https://github.com/topics/elder-scrolls>
+- Zelda topic — hearts, lock-on, shield, dodge, dungeons/items, chest rewards:
+  <https://github.com/topics/zelda>
+- PlayMario HTML5 client — snappy platformer movement, jump feel, level readability:
+  <https://playmario.github.io/HTML5_Client/>
+
+No assets, code, names, level data or trademarks from those games are included.
+
 ## What it is
 
-A complete, short JRPG built from scratch:
+A complete, short action JRPG built from scratch:
 
-- **A 3D low-poly plaza** rendered by a software rasteriser (no GPU, no engine, no assets).
-- **A story** about Kael, a Gearwright, rebuilding seventeen erased memories before the
-  Choir overwrites the world.
-- **Seventeen playable memory-shard trials**, one for each genre in the Lantern Arcade:
-  football play-calling, ark collection, platforming, action adventure, explore-shooter,
-  run-and-gun, boss rush, racing, falling blocks, shooting gallery, beat 'em up, vertical
-  shooter, maze bomber, fishing, golf, timing boxing, and a turn-based duel.
+- **A 3D low-poly Aether Plaza** rendered by a software rasteriser (projection, flat
+  shading, fog and painter sorting at 480×270). Day fades to dusk to night; stars, sun and
+  moon move; torches and crystals glow.
+- **Third-person action combat** — lock on with `C`, strike with `Z` (three-hit combo),
+  hold `X` to shield, tap `X` while moving to roll through attacks, sprint with `Shift`,
+  and jump with `Space`. Enemies patrol, chase, telegraph and lunge; you have six hearts
+  and a stamina bar.
+- **An explorable plaza** — 17 memory pedestals in a ring, Mira and Sable by the fountain,
+  a stone path to the north gate, a pond, a forest of low-poly pines, rocks, signposts,
+  a hidden heart-container chest, roaming Hollows, and collectible aether motes.
+- **Seventeen memory-shard trials** — football play-calling, ark collection, platforming,
+  action-adventure, explore-shooter, run-and-gun, boss rush, racing, falling blocks,
+  shooting gallery, beat ’em up, vertical shooter, maze bomber, fishing, golf, timing
+  boxing, and a turn-based duel.
 - **Turn-based party battles** with Kael, Mira and Sable, plus a separate **Gear / mech
   battle** against the final boss.
 - **Letterboxed cinematics** with camera moves, typewriter dialogue, original procedural
-  character portraits, speed lines, flashes, film grain and scanlines.
-- **Chiptune / synth soundtrack and SFX** synthesised at runtime through SDL audio.
-- **Local save** (localStorage in the browser, a file natively) for shards and story flags.
+  character portraits, speed lines, flashes, grain and scanlines.
+- **A runtime-synthesised soundtrack and SFX** through SDL audio.
+- **Local save** (localStorage in the browser, a file natively) for shards, hearts and
+  story flags.
 
 ## Controls
 
 | Action | Keys |
 |---|---|
 | Move | Arrow keys / WASD |
-| Confirm / interact / attack | `Z` or `Space` |
-| Cancel / secondary attack | `X` |
-| Start / menu | `Enter` |
-| Abandon a trial | `Esc` |
-| Camera (battle) | automatic |
-
+| Attack / interact / read | `Z` |
+| Shield (hold) | `X` |
+| Dodge roll | tap `X` while moving |
+| Lock on / release | `C` |
+| Jump | `Space` |
+| Sprint | `Shift` |
+| Journal / pause | `Esc` or `Enter` |
+| Enter a trial | `Z` at a pedestal |
+| Skip cinematic | `Enter` (after 2s) |
+| Mute | `Esc` on the title screen |
 
 ## The loop
 
-1. The opening cinematic plays (skippable with `Enter`).
-2. You arrive at the Aether Plaza. Walk to any of the **17 pedestals** and press `Z`.
-3. Each pedestal launches a different memory-shard minigame. Win to restore the shard.
-4. Five shards wakes the Gear: talk to **Mira** to fight a test battle in it.
-5. Ten shards triggers the Choir's second cinematic.
-6. All seventeen shards open the north gate. The final battle is a **Gear duel**.
-7. Beat the Choir to reach the ending cinematic.
+1. Opening cinematic (skippable).
+2. The Aether Plaza. The **compass** marks the nearest unlit pedestal; the **minimap**
+   shows pedestals, enemies, NPCs and the heart chest.
+3. Walk to a pedestal and press `Z` to play its memory trial. Win to restore the shard.
+   Lose or abandon and you can retry immediately; shards are never lost.
+4. Five shards wakes the Gear: talk to **Mira** for the test battle.
+5. Ten shards triggers the Choir's second scene.
+6. All seventeen shards open the north gate. The final duel is fought in the **Gear**.
+7. Beat the Choir for the ending cinematic.
 
-Progress is saved automatically; `CONTINUE` on the title screen resumes from the plaza
-with your shards intact.
+Open the **Journal** at any point for the current objective, the shard grid, the full
+control list, and a large map with a legend.
 
 ## The seventeen trials
 
@@ -88,11 +134,9 @@ EMSDK=/path/to/emsdk ./tools/build_web.sh
 python3 -m http.server 8080 -d docs
 ```
 
-`docs/` is committed so GitHub Pages can serve it with no CI.
+`docs/` is committed so GitHub Pages serves it with no CI.
 
 ### Native desktop
-
-A CMake project is included:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -100,19 +144,21 @@ cmake --build build
 ./build/aethergear
 ```
 
-Requires SDL2 development headers (`libsdl2-dev`, `SDL2-devel`, or vcpkg/brew). The
-browser build is the one verified here; the native target uses the same SDL2 calls.
+Requires SDL2 development headers. The browser build is the verified target.
 
 ## How it is made
 
 ```
 src/
   core.h        math, colours, input, fixed types
-  gfx.h/.cpp    framebuffer, 2D primitives, bitmap font, software 3D rasteriser, portraits
+  gfx.h/.cpp    framebuffer, 2D primitives, bitmap font, software 3D, portraits
   audio.h/.cpp  SDL audio callback, step sequencer, synth SFX
-  content.h/.cpp the 17 trial definitions
+  content.*     the 17 trial definitions
   game.h        game state, dialogue, save declarations
-  world.cpp     Aether Plaza, pedestals, NPCs, gate, interaction
+  world.cpp     plaza state, movement, combat, enemies, interactions, quest logic
+  world_draw.cpp  day/night sky, low-poly scene, projected labels
+  hud.cpp       hearts, stamina, compass, minimap, prompts, toasts
+  journal.cpp   four-tab pause journal and large map
   cinema.cpp    beat-based cinematic player and three original sequences
   battle.cpp    party battle + Gear boss battle
   trials.cpp    trial lifecycle, HUD, result overlay
@@ -124,24 +170,20 @@ tools/
 docs/           committed WebAssembly build (GitHub Pages source)
 ```
 
-- **Renderer:** a 480×270 ARGB framebuffer, scaled to the window with nearest-neighbour.
-  Three-dimensional geometry is projected, flat-shaded, fogged and painter-sorted in
-  software. The UI and all minigames draw directly into the same framebuffer.
-- **Font:** the public-domain `font8x8` bitmap font by Daniel Hepper / Marcel Sondaar.
-- **No external runtime:** no images, fonts, audio files, or network requests. Everything
-  is generated in code.
+- **Renderer:** 480×270 ARGB framebuffer, scaled nearest-neighbour. 3D geometry is
+  projected, flat-shaded, fogged and painter-sorted in software; UI and trials share it.
+- **Font:** public-domain `font8x8` by Daniel Hepper / Marcel Sondaar.
+- **No external runtime:** no images, fonts, audio files, or network requests.
 
 ## Cinematics — an honest note
 
 The cinematics are **original, stylised, in-engine sequences**: low-poly sets, moving
 cameras, letterboxing, typewriter dialogue, procedurally drawn character portraits,
-flashes, speed lines, grain, scanlines and colour grading. They are an homage to the
-*presentation language* of the era.
+flashes, speed lines, grain, scanlines and colour grading.
 
-They are **not hand-drawn anime**, and they are not comparable to a Production I.G or
-Square cutscene. Producing animation of that quality requires a studio, artists and time,
-not a procedural renderer. What is here is the best cinematic system that can be built
-honestly from code in this project.
+They are **not hand-drawn anime**, and not comparable to a studio-produced cutscene. That
+requires artists and production time, not a procedural renderer. What is here is the best
+cinematic system that can be built honestly from code in this project.
 
 ## License
 

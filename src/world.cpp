@@ -1,254 +1,144 @@
-#include "game.h"
+#include "world_impl.h"
 #include "content.h"
 #include "audio.h"
 
-namespace {
-Vec3 ped[17];
-float camX = 0, camZ = 50;
-int nearKind = 0, nearId = -1;
-int pending = 0;
-float promptT = 0;
+Vec3 gPed[PED_N];
+WEnemy gEnemies[MAX_EN];
+int gEnemyCount = 0;
+WItem gMotes[MAX_MOTES];
+int gMoteCount = 0;
+Vec3 gChest(37, 0, -17);
+bool gChestOpen = false;
+float gWorldT = 0;
+int gLock = -1;
+float gCamX = 0, gCamZ = 30;
+Vec3 gPlayerVel(0, 0, 0);
+float gJumpY = 0, gJumpV = 0, gSwingT = 0, gDodgeT = 0, gInvuln = 0;
+float gFaceX = 0, gFaceZ = -1;
+int gNearKind = 0, gNearId = -1;
 
-const Vec3 FOUNTAIN(0, 0, -2);
-const Vec3 MIRA(-8, 0, 7);
-const Vec3 SABLE(8, 0, 7);
-const Vec3 GATE(0, 0, -34);
+WProp gTrees[16] = {
+  { Vec3(30, 0, -28), 2.6f, 8 }, { Vec3(42, 0, -24), 2.4f, 7 }, { Vec3(48, 0, -12), 2.8f, 9 },
+  { Vec3(52, 0, 2), 2.2f, 7 }, { Vec3(44, 0, 14), 2.6f, 8 }, { Vec3(34, 0, 22), 2.3f, 7 },
+  { Vec3(56, 0, -2), 2.7f, 9 }, { Vec3(26, 0, -10), 2.1f, 6 }, { Vec3(40, 0, 4), 2.5f, 8 },
+  { Vec3(50, 0, -30), 2.4f, 7 }, { Vec3(36, 0, -36), 2.2f, 7 }, { Vec3(28, 0, 12), 2.0f, 6 }
+};
+int gTreeCount = 12;
+WProp gRocks[8] = {
+  { Vec3(20, 0, 20), 2.0f, 2 }, { Vec3(-22, 0, 16), 1.8f, 2 },
+  { Vec3(-18, 0, -16), 2.2f, 2 }, { Vec3(24, 0, -6), 1.6f, 2 },
+  { Vec3(-40, 0, -8), 2.4f, 3 }
+};
+int gRockCount = 5;
+Vec3 gSigns[3] = { Vec3(8, 0, 18), Vec3(-12, 0, 4), Vec3(-2, 0, -26) };
+const char* gSignText[3] = {
+  "The sign reads: Z attacks. X shields. Tap X while moving to roll. Space jumps.",
+  "The sign reads: hold C to lock onto the nearest Hollow. Circle it, then strike.",
+  "The sign reads: the north gate opens at seventeen shards. Mira waits by the fountain."
+};
 
-void drawActor(Scene3D& s, const Vec3& p, u32 main, u32 skin, float yaw, float flash, bool big) {
-  float sc = big ? 1.6f : 1.0f;
-  float c = cosf(yaw), sn = sinf(yaw);
-  u32 body = flash > 0 ? rgb(255, 255, 255) : main;
-  auto at = [&](float lx, float ly, float lz) {
-    return Vec3(p.x + lx * c - lz * sn, p.y + ly, p.z + lx * sn + lz * c);
+static const Vec3 FOUNTAIN(0, 0, 0);
+static const Vec3 MIRA(-8, 0, 8);
+static const Vec3 SABLE(8, 0, 8);
+static const Vec3 GATE(0, 0, -36);
+static int pending = 0;
+static int combo = 0;
+static bool swingHit = false;
+static float promptT = 0;
+
+static float distXZ(const Vec3& a, const Vec3& b) { return len2(a.x - b.x, a.z - b.z); }
+
+static void pushOut(Vec3& p, float cx, float cz, float r) {
+  float d = len2(p.x - cx, p.z - cz);
+  if (d < r && d > 0.0001f) {
+    p.x = cx + (p.x - cx) / d * r;
+    p.z = cz + (p.z - cz) / d * r;
+  }
+}
+
+void worldResetEnemies() {
+  gEnemyCount = 4;
+  Vec3 homes[4] = { Vec3(12, 0, 10), Vec3(-16, 0, -8), Vec3(28, 0, 4), Vec3(31, 0, -14) };
+  for (int i = 0; i < 4; i++) {
+    WEnemy& e = gEnemies[i];
+    e.pos = homes[i]; e.home = homes[i];
+    e.yaw = 0; e.hp = (i == 3 ? 4 : 2); e.maxhp = e.hp;
+    e.state = 0; e.t = frand(0.5f, 1.8f); e.flash = 0; e.respawn = 0;
+    e.alive = true; e.boss = (i == 3);
+  }
+  for (int i = 4; i < MAX_EN; i++) { gEnemies[i].alive = false; gEnemies[i].hp = 0; }
+  gLock = -1;
+}
+
+void worldResetMotes() {
+  Vec3 spots[6] = {
+    Vec3(18, 0, 12), Vec3(-20, 0, -6), Vec3(30, 0, 2),
+    Vec3(-6, 0, -22), Vec3(46, 0, -30), Vec3(-26, 0, -20)
   };
-  // legs
-  s.addBox(at(-0.24f * sc, 0.55f * sc, 0), Vec3(0.32f * sc, 1.1f * sc, 0.36f * sc), shade(body, 0.55f));
-  s.addBox(at(0.24f * sc, 0.55f * sc, 0), Vec3(0.32f * sc, 1.1f * sc, 0.36f * sc), shade(body, 0.55f));
-  // torso
-  s.addBox(at(0, 1.55f * sc, 0), Vec3(1.0f * sc, 1.2f * sc, 0.55f * sc), body);
-  // arms
-  s.addBox(at(-0.66f * sc, 1.5f * sc, 0), Vec3(0.26f * sc, 1.1f * sc, 0.28f * sc), shade(body, 0.8f));
-  s.addBox(at(0.66f * sc, 1.5f * sc, 0), Vec3(0.26f * sc, 1.1f * sc, 0.28f * sc), shade(body, 0.8f));
-  // head
-  s.addBox(at(0, 2.45f * sc, 0), Vec3(0.62f * sc, 0.62f * sc, 0.6f * sc), skin);
-  // hair/hood
-  s.addBox(at(0, 2.78f * sc, -0.03f), Vec3(0.68f * sc, 0.2f * sc, 0.66f * sc), shade(body, 0.4f));
-  // cape
-  s.addBox(at(0, 1.5f * sc, -0.38f * sc), Vec3(0.9f * sc, 1.6f * sc, 0.12f), shade(body, 0.65f));
-  // blade
-  if (!big) {
-    s.addBox(at(0.8f * sc, 1.2f * sc, 0.2f), Vec3(0.08f, 1.3f * sc, 0.08f), rgb(200, 210, 230));
-  }
-}
-
-void computePedestals() {
-  for (int i = 0; i < TRIAL_COUNT; i++) {
-    float a = -PI * 0.5f + (float)i * (2.0f * PI / TRIAL_COUNT);
-    ped[i] = Vec3(cosf(a) * 22.0f, 0, -2 + sinf(a) * 22.0f);
-  }
-}
-
-void drawSky(float t) {
-  gfx.gradientV(0, SH, rgb(10, 14, 34), rgb(44, 42, 58));
-  for (int i = 0; i < 90; i++) {
-    float x = fmodf(i * 79.7f + t * (2 + i % 4), 480.0f);
-    float y = fmodf(i * 47.3f, 200.0f);
-    float tw = 0.4f + 0.6f * (0.5f + 0.5f * sinf(t * 1.7f + i));
-    gfx.blend((int)x, (int)y, rgb(210, 225, 255), tw * 0.5f);
-  }
-  int px = 392, py = 58, pr = 42;
-  gfx.circle(px, py, pr, rgb(36, 54, 82));
-  gfx.circle(px - 6, py - 6, pr - 5, rgb(52, 80, 116));
-  gfx.circle(px - 16, py - 14, pr - 20, rgb(84, 122, 160));
-  gfx.glow(px - 14, py - 16, 54, rgb(120, 170, 220), 0.10f);
-}
-
-void drawWorld(Game& g) {
-  drawSky(g.time);
-  Scene3D s;
-  u32 fog = rgb(26, 32, 48);
-
-  // distant mountains
-  for (int i = 0; i < 9; i++) {
-    float x = -70 + i * 18;
-    s.addPyramid(Vec3(x, 0, -62 - (i % 3) * 6), 14, 20 + (i % 4) * 5, rgb(22, 30, 44));
-  }
-
-  // ground
-  for (int x = -48; x < 48; x += 8) {
-    for (int z = -52; z < 32; z += 8) {
-      bool alt = (((x + 48) / 8 + (z + 52) / 8) & 1) != 0;
-      u32 c = alt ? rgb(43, 62, 44) : rgb(38, 55, 40);
-      s.addQuad(Vec3(x, 0, z), Vec3(x + 8, 0, z), Vec3(x + 8, 0, z + 8), Vec3(x, 0, z + 8), c);
-    }
-  }
-  // plaza ring
-  for (int i = 0; i < 40; i++) {
-    float a0 = i * (2 * PI / 40), a1 = (i + 1) * (2 * PI / 40);
-    float r0 = 25, r1 = 30;
-    Vec3 p0(cosf(a0) * r0, 0.03f, -2 + sinf(a0) * r0);
-    Vec3 p1(cosf(a1) * r0, 0.03f, -2 + sinf(a1) * r0);
-    Vec3 p2(cosf(a1) * r1, 0.03f, -2 + sinf(a1) * r1);
-    Vec3 p3(cosf(a0) * r1, 0.03f, -2 + sinf(a0) * r1);
-    s.addQuad(p0, p1, p2, p3, (i & 1) ? rgb(72, 76, 92) : rgb(62, 66, 82));
-  }
-
-  // fountain
-  s.addBox(FOUNTAIN + Vec3(0, 0.5f, 0), Vec3(6, 1, 6), rgb(70, 74, 90));
-  s.addBox(FOUNTAIN + Vec3(0, 1.6f, 0), Vec3(1.2f, 2.4f, 1.2f), rgb(88, 92, 108));
-  s.addOcta(FOUNTAIN + Vec3(0, 3.2f, 0), 1.0f, rgb(90, 190, 220));
-
-  // pedestals
-  for (int i = 0; i < TRIAL_COUNT; i++) {
-    Vec3 p = ped[i];
-    s.addBox(p + Vec3(0, 0.35f, 0), Vec3(2.2f, 0.7f, 2.2f), rgb(60, 64, 80));
-    s.addBox(p + Vec3(0, 1.9f, 0), Vec3(0.9f, 2.4f, 0.9f), rgb(78, 82, 100));
-    float bob = sinf(g.time * 2.0f + i * 1.3f) * 0.25f;
-    u32 c = g.shard(i) ? TRIALS[i].color : rgb(52, 58, 74);
-    s.addOcta(p + Vec3(0, 4.2f + bob, 0), 0.95f, c);
-    if (g.shard(i)) {
-      s.addBox(p + Vec3(0, 5.4f, 0), Vec3(0.12f, 3.0f, 0.12f), mixColor(TRIALS[i].color, rgb(255, 255, 255), 0.4f));
-    }
-  }
-
-  // gate
-  s.addBox(GATE + Vec3(-6, 5, 0), Vec3(3, 10, 3), rgb(52, 48, 68));
-  s.addBox(GATE + Vec3(6, 5, 0), Vec3(3, 10, 3), rgb(52, 48, 68));
-  s.addBox(GATE + Vec3(0, 9.6f, 0), Vec3(15, 1.6f, 2.6f), rgb(62, 56, 84));
-  s.addOcta(GATE + Vec3(0, 5.2f, 0), 1.7f, g.shardCount >= 17 ? rgb(240, 210, 90) : rgb(40, 44, 60));
-
-  // torches
-  for (int i = 0; i < 6; i++) {
-    float a = i * (2 * PI / 6) + 0.3f;
-    Vec3 p(cosf(a) * 29, 0, -2 + sinf(a) * 29);
-    s.addBox(p + Vec3(0, 1.4f, 0), Vec3(0.3f, 2.8f, 0.3f), rgb(50, 44, 42));
-    s.addOcta(p + Vec3(0, 3.1f + sinf(g.time * 8 + i) * 0.08f, 0), 0.35f, rgb(240, 150, 60));
-  }
-
-  // NPCs
-  drawActor(s, MIRA, rgb(58, 104, 122), rgb(232, 200, 170), 0.6f, 0, false);
-  drawActor(s, SABLE, rgb(58, 48, 72), rgb(200, 160, 130), -0.7f, 0, false);
-  // player
-  float flash = 0;
-  drawActor(s, g.player, rgb(58, 78, 122), rgb(232, 194, 152), g.face, flash, false);
-  // gear silhouette on the ridge
-  drawActor(s, Vec3(-24, 0, -18), rgb(90, 96, 120), rgb(90, 96, 120), 0.9f, 0, true);
-
-  Cam cam(Vec3(camX * 0.4f, 15.0f, camZ + 22.0f), Vec3(g.player.x * 0.55f, 5.0f, g.player.z - 8.0f), 1.02f);
-  s.render(cam, fog, 40, 110);
-
-  // projected glows + labels
-  for (int i = 0; i < TRIAL_COUNT; i++) {
-    int sx, sy; float d;
-    if (!projectPoint(ped[i] + Vec3(0, 4.2f, 0), cam, sx, sy, d) || d > 60) continue;
-    if (g.shard(i)) gfx.glow(sx, sy, (int)(10 + 4 * sinf(g.time * 3 + i)), TRIALS[i].color, 0.30f);
-    if (d < 18) {
-      char label[40];
-      snprintf(label, sizeof(label), "%02d %s", i + 1, TRIAL_SHORT[i]);
-      gfx.textShadow(sx - gfx.textW(label, 1) / 2, sy - 18, label, g.shard(i) ? TRIALS[i].color : rgb(130, 140, 160), 1);
-    }
-  }
-  // torch glows
-  for (int i = 0; i < 6; i++) {
-    float a = i * (2 * PI / 6) + 0.3f;
-    int sx, sy; float d;
-    if (projectPoint(Vec3(cosf(a) * 29, 3.1f, -2 + sinf(a) * 29), cam, sx, sy, d)) {
-      gfx.glow(sx, sy, 12, rgb(240, 150, 60), 0.25f);
-    }
-  }
-
-  // HUD
-  char buf[80];
-  snprintf(buf, sizeof(buf), "SHARDS %d/17", g.shardCount);
-  gfx.text(10, 8, buf, rgb(150, 220, 230), 1);
-  gfx.text(SW - 130, 8, "ARROWS MOVE  A ACT", rgb(90, 110, 140), 1);
-  if (g.gear) gfx.text(SW - 70, 20, "GEAR: ONLINE", rgb(120, 200, 160), 1);
-  gfx.text(10, SH - 12, "AETHER PLAZA", rgb(70, 90, 120), 1);
-  if (g.shardCount >= 5 && !(g.story & 2)) {
-    gfx.text(10, 20, "MIRA HAS SOMETHING FOR YOU", rgb(200, 200, 120), 1);
-  }
-
-  // prompt
-  if (!g.dlgOn && nearKind) {
-    char pr[96];
-    if (nearKind == 1) snprintf(pr, sizeof(pr), "A: ENTER TRIAL %02d - %s", nearId + 1, TRIALS[nearId].name);
-    else if (nearKind == 2) snprintf(pr, sizeof(pr), "A: TALK TO %s", nearId == 0 ? "MIRA" : "SABLE");
-    else snprintf(pr, sizeof(pr), g.shardCount >= 17 ? "A: OPEN THE GATE" : "SEALED - 17 SHARDS REQUIRED");
-    drawPrompt(pr, g.time);
-  }
-}
+  gMoteCount = 6;
+  for (int i = 0; i < 6; i++) { gMotes[i].pos = spots[i]; gMotes[i].kind = 0; gMotes[i].taken = false; gMotes[i].phase = frand(0, 6); }
 }
 
 void worldEnter(Game& g) {
-  computePedestals();
-  camX = g.player.x;
-  camZ = g.player.z;
-  nearKind = 0;
-  pending = 0;
+  for (int i = 0; i < PED_N; i++) {
+    float a = -PI * 0.5f + (float)i * (2.0f * PI / PED_N);
+    gPed[i] = Vec3(cosf(a) * 22.0f, 0, sinf(a) * 22.0f);
+  }
+  gChestOpen = (g.flags & 64) != 0;
+  worldResetEnemies();
+  worldResetMotes();
+  gCamX = g.player.x;
+  gCamZ = g.player.z;
+  gPlayerVel = Vec3(0, 0, 0);
+  gJumpY = gJumpV = gSwingT = gDodgeT = gInvuln = 0;
+  gFaceX = 0; gFaceZ = -1;
+  gLock = -1;
+  g.stamina = g.maxStamina;
+  if ((g.flags & 128) == 0) {
+    g.player = Vec3(0, 0, 30);
+    g.hp = g.maxhp;
+    g.flags |= 128;
+    g.sayBig("AETHER PLAZA");
+    g.sayToast("Z ATTACK / INTERACT   X SHIELD / ROLL   C LOCK   SPACE JUMP   ESC JOURNAL");
+    g.flags |= 256;
+  }
   audioSetTrack(2);
 }
 
-void worldUpdate(Game& g, float dt) {
-  promptT += dt;
-  if (!(g.story & 4) && g.shardCount >= 5) { cinemaStart(1); g.st = St::Cinema; g.fade = 1.0f; return; }
-  if (!(g.story & 8) && g.shardCount >= 10) { cinemaStart(3); g.st = St::Cinema; g.fade = 1.0f; return; }
-
-  if (pending && !g.dlgOn) {
-    int act = pending; pending = 0;
-    if (act == 1) { battleStart(0); g.st = St::Battle; audioSetTrack(4); g.fade = 0.5f; return; }
-    if (act == 2) { battleStart(1); g.st = St::Battle; audioSetTrack(4); g.fade = 0.5f; return; }
-  }
-
-  float mx = (g.in.h(K_RIGHT) ? 1.0f : 0.0f) - (g.in.h(K_LEFT) ? 1.0f : 0.0f);
-  float mz = (g.in.h(K_DOWN) ? 1.0f : 0.0f) - (g.in.h(K_UP) ? 1.0f : 0.0f);
-  if (mx != 0 || mz != 0) {
-    float l = len2(mx, mz);
-    mx /= l; mz /= l;
-    Vec3 np = g.player + Vec3(mx * 9.0f * dt, 0, mz * 9.0f * dt);
-    // fountain
-    float fd = len2(np.x - FOUNTAIN.x, np.z - FOUNTAIN.z);
-    if (fd < 3.4f) { np.x = FOUNTAIN.x + (np.x - FOUNTAIN.x) / fd * 3.4f; np.z = FOUNTAIN.z + (np.z - FOUNTAIN.z) / fd * 3.4f; }
-    // pedestals
-    for (int i = 0; i < TRIAL_COUNT; i++) {
-      float pd = len2(np.x - ped[i].x, np.z - ped[i].z);
-      if (pd < 1.7f) { np.x = ped[i].x + (np.x - ped[i].x) / pd * 1.7f; np.z = ped[i].z + (np.z - ped[i].z) / pd * 1.7f; }
+static void hitEnemies(Game& g) {
+  for (int i = 0; i < gEnemyCount; i++) {
+    WEnemy& e = gEnemies[i];
+    if (!e.alive) continue;
+    float d = distXZ(g.player, e.pos);
+    if (d > 5.4f) continue;
+    float nx = (e.pos.x - g.player.x) / (d + 0.001f);
+    float nz = (e.pos.z - g.player.z) / (d + 0.001f);
+    if (gFaceX * nx + gFaceZ * nz < -0.15f) continue;
+    int dmg = (combo % 3 == 0 && combo > 0) ? 2 : 1;
+    e.hp -= dmg;
+    e.flash = 0.22f;
+    e.state = 3; e.t = 0.5f;
+    e.pos.x += nx * 1.3f; e.pos.z += nz * 1.3f;
+    audioSfx(2);
+    if (e.hp <= 0) {
+      e.alive = false; e.respawn = 9.0f;
+      g.sayToast(e.boss ? "THE BRUTE FALLS" : "HOLLOW FELLED");
+      audioSfx(3);
     }
-    // npcs
-    float md = len2(np.x - MIRA.x, np.z - MIRA.z);
-    if (md < 1.5f) { np.x = MIRA.x + (np.x - MIRA.x) / md * 1.5f; np.z = MIRA.z + (np.z - MIRA.z) / md * 1.5f; }
-    float sd = len2(np.x - SABLE.x, np.z - SABLE.z);
-    if (sd < 1.5f) { np.x = SABLE.x + (np.x - SABLE.x) / sd * 1.5f; np.z = SABLE.z + (np.z - SABLE.z) / sd * 1.5f; }
-    // bounds
-    np.x = clampf(np.x, -34, 34);
-    np.z = clampf(np.z, -30, 32);
-    g.player = np;
-    g.face = atan2f(mx, mz);
   }
-  camX = lerpf(camX, g.player.x, 0.08f);
-  camZ = lerpf(camZ, g.player.z, 0.08f);
+}
 
-  // nearest interactable
-  nearKind = 0; nearId = -1;
-  float best = 3.2f;
-  for (int i = 0; i < TRIAL_COUNT; i++) {
-    float d = len2(g.player.x - ped[i].x, g.player.z - ped[i].z);
-    if (d < best) { best = d; nearKind = 1; nearId = i; }
+static void interact(Game& g) {
+  if (gNearKind == 1) {
+    trialStart(gNearId);
+    g.st = St::Trial;
+    g.fade = 0.5f;
+    audioSetTrack(5);
+    audioSfx(0);
+    return;
   }
-  float dm = len2(g.player.x - MIRA.x, g.player.z - MIRA.z);
-  if (dm < 3.0f) { nearKind = 2; nearId = 0; }
-  float ds = len2(g.player.x - SABLE.x, g.player.z - SABLE.z);
-  if (ds < 3.0f) { nearKind = 2; nearId = 1; }
-  float dg = len2(g.player.x - GATE.x, g.player.z - GATE.z);
-  if (dg < 5.0f) { nearKind = 3; nearId = 0; }
-
-  if (g.in.p(K_A) && nearKind) {
-    if (nearKind == 1) {
-      trialStart(nearId);
-      g.st = St::Trial;
-      audioSetTrack(5);
-      g.fade = 0.5f;
-      audioSfx(0);
-    } else if (nearKind == 2 && nearId == 0) {
+  if (gNearKind == 2) {
+    if (gNearId == 0) {
       if (g.shardCount >= 5 && !(g.story & 2)) {
         g.startDialogue(1, 3, {
           "Five shards. The Gear under the plaza is waking up.",
@@ -259,37 +149,296 @@ void worldUpdate(Game& g, float dt) {
       } else if (g.story & 2) {
         g.startDialogue(1, 3, {
           "The Gear is stable. Whatever the Choir sends, we meet it in the machine.",
-          "Six more shards and the gate opens. Keep the flame steady."
+          "The Choir is close. I can hear it through the plaza stones."
         });
       } else {
         g.startDialogue(1, 0, {
           "The reliquary answers only to restored memory.",
-          "Bring five shards back to the plaza and I will wake the Gear."
+          "Bring five shards back to the plaza and I will wake the Gear.",
+          "The pedestals ring the fountain. Walk to one and press Z."
         });
       }
-    } else if (false) {
-    } else if (nearKind == 2 && nearId == 1) {
+    } else {
       g.startDialogue(2, 1, {
         "Each pedestal is a life the Choir erased. You are putting them back.",
-        "I would not trust the north gate, even with all seventeen.",
-        "But I trust you. That is different."
+        "There is a heart container in the old chest, east of the plaza.",
+        "The Hollows guard it. Lock on with C, roll with X, and do not get surrounded."
       });
-    } else if (nearKind == 3) {
-      if (g.shardCount >= 17) {
-        g.startDialogue(0, 2, {
-          "Seventeen shards. The plaza is brighter than it has been in a century.",
-          "The gate is open. The Choir is waiting in the machine."
-        });
-        pending = 2;
-      } else {
-        g.startDialogue(0, 2, {
-          "The seal holds. Seventeen shards, Kael. Not one fewer."
-        });
-      }
     }
+    return;
+  }
+  if (gNearKind == 3) {
+    if (g.shardCount >= 17) {
+      g.startDialogue(0, 2, {
+        "Seventeen shards. The plaza is brighter than it has been in a century.",
+        "The gate is open. The Choir is waiting in the machine."
+      });
+      pending = 2;
+    } else {
+      g.startDialogue(0, 2, {
+        "The seal holds. Seventeen shards, Kael. Not one fewer.",
+        "Follow the compass. The unlit pedestals are marked on your map."
+      });
+    }
+    return;
+  }
+  if (gNearKind == 4) {
+    if (!gChestOpen) {
+      gChestOpen = true;
+      g.flags |= 64;
+      g.maxhp += 2;
+      g.hp = g.maxhp;
+      g.sayBig("HEART CONTAINER");
+      g.sayToast("Maximum hearts increased.");
+      audioSfx(3);
+      g.save();
+    } else {
+      g.sayToast("The chest is empty.");
+    }
+    return;
+  }
+  if (gNearKind == 5) {
+    g.startDialogue(0, 0, { gSignText[gNearId < 0 ? 0 : (gNearId % 3)] });
   }
 }
 
-void worldDraw(Game& g) {
-  drawWorld(g);
+void worldUpdate(Game& g, float dt) {
+  promptT += dt;
+  gWorldT += dt;
+  g.dayTime += dt * 0.0055f;
+  if (g.dayTime > 1) g.dayTime -= 1;
+  if (g.toastT > 0) g.toastT = fmaxf(0, g.toastT - dt);
+  if (g.bigT > 0) g.bigT = fmaxf(0, g.bigT - dt);
+  if (g.hurtFlash > 0) g.hurtFlash = fmaxf(0, g.hurtFlash - dt);
+  gSwingT = fmaxf(0, gSwingT - dt);
+  gDodgeT = fmaxf(0, gDodgeT - dt);
+  gInvuln = fmaxf(0, gInvuln - dt);
+
+  if (g.hp <= 0) {
+    g.hp = g.maxhp;
+    g.stamina = g.maxStamina;
+    g.player = Vec3(0, 0, 30);
+    gPlayerVel = Vec3(0, 0, 0);
+    gJumpY = gJumpV = 0;
+    worldResetEnemies();
+    g.sayBig("YOU FELL");
+    g.sayToast("The plaza returns you. Your shards are safe.");
+    g.fade = 0.8f;
+    audioSfx(1);
+    return;
+  }
+
+  if (!(g.story & 4) && g.shardCount >= 5) { cinemaStart(1); g.st = St::Cinema; g.fade = 1.0f; return; }
+  if (!(g.story & 8) && g.shardCount >= 10) { cinemaStart(3); g.st = St::Cinema; g.fade = 1.0f; return; }
+
+  if (pending && !g.dlgOn) {
+    int act = pending; pending = 0;
+    if (act == 1) { battleStart(0); g.st = St::Battle; audioSetTrack(4); g.fade = 0.5f; return; }
+    if (act == 2) { battleStart(1); g.st = St::Battle; audioSetTrack(4); g.fade = 0.5f; return; }
+  }
+
+  Input& in = g.in;
+
+  // lock-on
+  if (gLock >= 0) {
+    WEnemy& e = gEnemies[gLock];
+    if (!e.alive || distXZ(g.player, e.pos) > 28) { gLock = -1; g.sayToast("LOCK RELEASED"); }
+  }
+  if (in.p(K_LOCK)) {
+    int best = -1; float bd = 22;
+    for (int i = 0; i < gEnemyCount; i++) {
+      if (!gEnemies[i].alive) continue;
+      float d = distXZ(g.player, gEnemies[i].pos);
+      if (d < bd) { bd = d; best = i; }
+    }
+    gLock = (gLock == best) ? -1 : best;
+    if (gLock >= 0) audioSfx(0); else audioSfx(1);
+  }
+
+  float mx = (in.h(K_RIGHT) ? 1.0f : 0.0f) - (in.h(K_LEFT) ? 1.0f : 0.0f);
+  float mz = (in.h(K_DOWN) ? 1.0f : 0.0f) - (in.h(K_UP) ? 1.0f : 0.0f);
+  bool moving = mx != 0 || mz != 0;
+
+  Vec3 wish(0, 0, 0);
+  if (gLock >= 0) {
+    WEnemy& e = gEnemies[gLock];
+    float d = distXZ(g.player, e.pos) + 0.001f;
+    float fx = (e.pos.x - g.player.x) / d, fz = (e.pos.z - g.player.z) / d;
+    wish = Vec3(fx * mz + (-fz) * mx, 0, fz * mz + fx * mx);
+    gFaceX = fx; gFaceZ = fz;
+  } else {
+    wish = Vec3(mx, 0, mz);
+    if (moving) {
+      float l = len2(wish.x, wish.z);
+      gFaceX = wish.x / l; gFaceZ = wish.z / l;
+    }
+  }
+
+  bool shield = in.h(K_B) && gDodgeT <= 0;
+  bool sprint = in.h(K_SPRINT) && moving && g.stamina > 1.0f && !shield;
+  float maxSpeed = 8.6f;
+  if (sprint) maxSpeed = 13.2f;
+  if (shield) maxSpeed = 4.2f;
+  if (gDodgeT > 0) maxSpeed = 16.0f;
+
+  if (sprint) g.stamina = fmaxf(0, g.stamina - 30 * dt);
+  else g.stamina = fminf(g.maxStamina, g.stamina + 18 * dt);
+
+  Vec3 desired(0, 0, 0);
+  if (moving) {
+    float l = len2(wish.x, wish.z);
+    desired = Vec3(wish.x / l * maxSpeed, 0, wish.z / l * maxSpeed);
+  }
+  float k = fminf(1.0f, 11.0f * dt);
+  gPlayerVel.x = lerpf(gPlayerVel.x, desired.x, k);
+  gPlayerVel.z = lerpf(gPlayerVel.z, desired.z, k);
+
+  if (in.p(K_B) && moving && g.stamina >= 22 && gDodgeT <= 0) {
+    gDodgeT = 0.28f;
+    gInvuln = 0.34f;
+    g.stamina -= 22;
+    float l = len2(gPlayerVel.x, gPlayerVel.z);
+    if (l > 0.01f) { gPlayerVel.x = gPlayerVel.x / l * 17; gPlayerVel.z = gPlayerVel.z / l * 17; }
+    audioSfx(6);
+  }
+
+  if (in.p(K_JUMP) && gJumpY <= 0.01f) { gJumpV = 8.6f; audioSfx(6); }
+  gJumpV -= 24 * dt;
+  gJumpY += gJumpV * dt;
+  if (gJumpY <= 0) { gJumpY = 0; gJumpV = 0; }
+
+  Vec3 np = g.player;
+  np.x += gPlayerVel.x * dt;
+  np.z += gPlayerVel.z * dt;
+
+  pushOut(np, FOUNTAIN.x, FOUNTAIN.z, 3.6f);
+  for (int i = 0; i < PED_N; i++) pushOut(np, gPed[i].x, gPed[i].z, 1.9f);
+  pushOut(np, MIRA.x, MIRA.z, 1.5f);
+  pushOut(np, SABLE.x, SABLE.z, 1.5f);
+  pushOut(np, POND_X, POND_Z, POND_R + 1.0f);
+  pushOut(np, gChest.x, gChest.z, 1.5f);
+  for (int i = 0; i < gTreeCount; i++) pushOut(np, gTrees[i].pos.x, gTrees[i].pos.z, gTrees[i].r);
+  for (int i = 0; i < gRockCount; i++) pushOut(np, gRocks[i].pos.x, gRocks[i].pos.z, gRocks[i].r);
+  for (int i = 0; i < 3; i++) pushOut(np, gSigns[i].x, gSigns[i].z, 0.9f);
+  np.x = clampf(np.x, -58, 58);
+  np.z = clampf(np.z, -58, 44);
+  if (np.z < -33.0f && fabsf(np.x) < 6.0f) np.z = -33.0f;
+  g.player = np;
+
+  // attack / interact
+  if (in.p(K_A)) {
+    if (gNearKind) interact(g);
+    else {
+      gSwingT = 0.3f;
+      combo = (combo + 1) % 3;
+      swingHit = false;
+      audioSfx(4);
+    }
+  }
+  if (gSwingT > 0.16f && !swingHit) { swingHit = true; hitEnemies(g); }
+
+  // enemies
+  for (int i = 0; i < gEnemyCount; i++) {
+    WEnemy& e = gEnemies[i];
+    e.flash = fmaxf(0, e.flash - dt);
+    if (!e.alive) {
+      e.respawn -= dt;
+      if (e.respawn <= 0) {
+        e.alive = true; e.hp = e.maxhp; e.pos = e.home; e.state = 0; e.t = 1.0f;
+      }
+      continue;
+    }
+    float d = distXZ(g.player, e.pos);
+    float fx = (g.player.x - e.pos.x) / (d + 0.001f);
+    float fz = (g.player.z - e.pos.z) / (d + 0.001f);
+    e.yaw = atan2f(fx, fz);
+    if (e.state == 0) {
+      e.t -= dt;
+      e.pos.x = e.home.x + sinf(gWorldT * 0.8f + i) * 2.4f;
+      e.pos.z = e.home.z + cosf(gWorldT * 0.6f + i) * 2.4f;
+      if (d < 15) { e.state = 1; e.t = 0; }
+    } else if (e.state == 1) {
+      if (d > 18) { e.state = 0; e.t = 1; }
+      else if (d > 3.1f) {
+        e.pos.x += fx * 3.4f * dt;
+        e.pos.z += fz * 3.4f * dt;
+      } else {
+        e.state = 2; e.t = 0.55f;
+        audioSfx(7);
+      }
+    } else if (e.state == 2) {
+      e.t -= dt;
+      if (e.t <= 0) {
+        if (d < 4.4f && gInvuln <= 0 && gDodgeT <= 0) {
+          bool facing = gFaceX * (-fx) + gFaceZ * (-fz) > 0.15f;
+          if (shield && facing) {
+            g.stamina = fmaxf(0, g.stamina - 28);
+            if (g.stamina <= 0) { g.damage(1); g.sayToast("GUARD BROKEN"); }
+            else g.sayToast("BLOCKED");
+            audioSfx(1);
+          } else {
+            g.damage(e.boss ? 2 : 1);
+            g.sayToast("HIT");
+          }
+          gInvuln = 0.9f;
+          gPlayerVel.x -= fx * 7; gPlayerVel.z -= fz * 7;
+        }
+        e.state = 3; e.t = 0.8f;
+      }
+    } else if (e.state == 3) {
+      e.t -= dt;
+      if (e.t <= 0) { e.state = 1; }
+    }
+    if (d < 2.2f && gInvuln <= 0) g.damage(1);
+  }
+
+  // items
+  for (int i = 0; i < gMoteCount; i++) {
+    if (gMotes[i].taken) continue;
+    if (distXZ(g.player, gMotes[i].pos) < 2.4f) {
+      gMotes[i].taken = true;
+      if (g.hp < g.maxhp) { g.hp = std::min(g.maxhp, g.hp + 1); g.sayToast("AETHER MOTE - HEART RESTORED"); }
+      else g.sayToast("AETHER MOTE");
+      audioSfx(3);
+    }
+  }
+
+  // nearest interactable + prompt
+  gNearKind = 0; gNearId = -1;
+  float best = 3.4f;
+  for (int i = 0; i < PED_N; i++) {
+    float d = distXZ(g.player, gPed[i]);
+    if (d < best) { best = d; gNearKind = 1; gNearId = i; }
+  }
+  if (distXZ(g.player, MIRA) < 3.0f) { gNearKind = 2; gNearId = 0; }
+  if (distXZ(g.player, SABLE) < 3.0f) { gNearKind = 2; gNearId = 1; }
+  if (distXZ(g.player, GATE) < 5.5f) { gNearKind = 3; gNearId = 0; }
+  if (distXZ(g.player, gChest) < 3.0f) { gNearKind = 4; gNearId = 0; }
+  for (int i = 0; i < 3; i++) if (distXZ(g.player, gSigns[i]) < 2.6f) { gNearKind = 5; gNearId = i; }
+
+  gCamX = lerpf(gCamX, g.player.x, 0.10f);
+  gCamZ = lerpf(gCamZ, g.player.z, 0.10f);
+}
+
+const char* worldPrompt(Game& g) {
+  static char buf[128];
+  if (g.dlgOn) { buf[0] = 0; return buf; }
+  if (gNearKind == 1) snprintf(buf, sizeof(buf), "Z  ENTER TRIAL %02d - %s", gNearId + 1, TRIAL_SHORT[gNearId]);
+  else if (gNearKind == 2) snprintf(buf, sizeof(buf), "Z  TALK TO %s", gNearId == 0 ? "MIRA" : "SABLE");
+  else if (gNearKind == 3) snprintf(buf, sizeof(buf), g.shardCount >= 17 ? "Z  OPEN THE NORTH GATE" : "Z  INSPECT THE SEAL");
+  else if (gNearKind == 4) snprintf(buf, sizeof(buf), gChestOpen ? "Z  OPEN CHEST (EMPTY)" : "Z  OPEN CHEST");
+  else if (gNearKind == 5) snprintf(buf, sizeof(buf), "Z  READ THE SIGN");
+  else if (gLock >= 0) snprintf(buf, sizeof(buf), "C  RELEASE LOCK     Z  STRIKE");
+  else snprintf(buf, sizeof(buf), "Z ATTACK   X SHIELD/ROLL   C LOCK   SPACE JUMP   ESC JOURNAL");
+  return buf;
+}
+
+const char* questObjective(Game& g) {
+  static char q[96];
+  if (g.shardCount < 5) snprintf(q, sizeof(q), "RESTORE FIVE SHARDS  (%d/5)", g.shardCount);
+  else if (!(g.story & 2)) snprintf(q, sizeof(q), "SPEAK WITH MIRA ABOUT THE GEAR");
+  else if (g.shardCount < 10) snprintf(q, sizeof(q), "RESTORE TEN SHARDS  (%d/10)", g.shardCount);
+  else if (g.shardCount < 17) snprintf(q, sizeof(q), "RESTORE ALL SHARDS  (%d/17)", g.shardCount);
+  else snprintf(q, sizeof(q), "ENTER THE NORTH GATE");
+  return q;
 }

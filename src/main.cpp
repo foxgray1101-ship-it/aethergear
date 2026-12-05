@@ -3,6 +3,7 @@
 #include "gfx.h"
 #include "game.h"
 #include "audio.h"
+#include "world_impl.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -18,11 +19,11 @@ static bool gRunning = true;
 void Game::save() {
 #ifdef __EMSCRIPTEN__
   char buf[64];
-  snprintf(buf, sizeof(buf), "%d %d %d", shards, story, gear ? 1 : 0);
+  snprintf(buf, sizeof(buf), "%d %d %d %d %d", shards, story, gear ? 1 : 0, flags, maxhp);
   EM_ASM({ try { localStorage.setItem('aethergear/save', UTF8ToString($0)); } catch (e) {} }, buf);
 #else
   FILE* f = fopen("aethergear.sav", "w");
-  if (f) { fprintf(f, "%d %d %d\n", shards, story, gear ? 1 : 0); fclose(f); }
+  if (f) { fprintf(f, "%d %d %d %d %d\n", shards, story, gear ? 1 : 0, flags, maxhp); fclose(f); }
 #endif
 }
 void Game::load() {
@@ -34,15 +35,28 @@ void Game::load() {
   if (f) { if (!fgets(buf, sizeof(buf), f)) buf[0] = 0; fclose(f); }
 #endif
   if (!buf[0]) return;
-  int s = 0, st = 0, g = 0;
-  if (sscanf(buf, "%d %d %d", &s, &st, &g) >= 2) {
+  int s = 0, st = 0, g = 0, fl = 0, mh = 6;
+  if (sscanf(buf, "%d %d %d %d %d", &s, &st, &g, &fl, &mh) >= 2) {
     shards = s & 0x1ffff;
     shardCount = 0;
     for (int i = 0; i < 17; i++) if (shard(i)) shardCount++;
     story = st;
     gear = g != 0;
+    flags = fl;
+    maxhp = (mh >= 6 && mh <= 20) ? mh : 6;
+    hp = maxhp;
     hasSave = true;
   }
+}
+
+void Game::sayToast(const char* s) { snprintf(toast, sizeof(toast), "%s", s ? s : ""); toastT = 3.0f; }
+void Game::sayBig(const char* s) { snprintf(big, sizeof(big), "%s", s ? s : ""); bigT = 2.4f; }
+void Game::damage(int n) {
+  if (n <= 0) return;
+  hp -= n;
+  if (hp < 0) hp = 0;
+  hurtFlash = 0.5f;
+  audioSfx(2);
 }
 
 void Game::grantShard(int i) {
@@ -138,10 +152,10 @@ static void drawTitle() {
   }
   gfx.text(128, 86, "ECHOES OF THE FALL", rgb(120, 200, 220), 1);
   gfx.line(130, 98, 350, 98, rgb(60, 90, 120), 1);
-  gfx.text(128, 101, "AN ORIGINAL 8-BIT-ERA MECH JRPG", rgb(90, 110, 140), 1);
+  gfx.text(100, 101, "AN OPEN-AIR ACTION ADVENTURE", rgb(90, 120, 150), 1);
 
   // menu
-  const char* items[3] = { "NEW GAME", "CONTINUE", "SOUND" };
+  const char* items[3] = { "NEW GAME", "CONTINUE", "HOW TO PLAY" };
   for (int i = 0; i < 3; i++) {
     if (i == 1 && !game.hasSave) continue;
     bool on = game.titleSel == i;
@@ -153,11 +167,27 @@ static void drawTitle() {
     }
     gfx.text(170, y, items[i], on ? rgb(210, 250, 250) : rgb(110, 130, 150), 1);
   }
-  if (game.titleSel == 2) {
-    gfx.text(170, 150 + 36, audioMuted() ? "OFF" : "ON", rgb(90, 120, 140), 1);
-  }
+  gfx.text(150, 232, "M: SOUND    ESC: TOGGLE", rgb(60, 80, 100), 1);
   gfx.text(150, 212, "ARROWS SELECT   ENTER CONFIRM", rgb(70, 90, 110), 1);
   gfx.text(150, 226, "17 SHARDS   ONE GEAR   ONE CHOICE", rgb(60, 80, 100), 1);
+
+  if (game.titleHelp) {
+    gfx.rect(20, 40, SW - 40, 190, rgba(6, 10, 18, 0.94f));
+    gfx.frameRect(20, 40, SW - 40, 190, rgb(120, 150, 180));
+    gfx.text(34, 52, "HOW TO PLAY", rgb(240, 220, 150), 2);
+    const char* rows[9][2] = {
+      { "MOVE", "ARROWS / WASD" }, { "ATTACK / INTERACT", "Z" }, { "SHIELD (HOLD)", "X" },
+      { "DODGE ROLL", "TAP X WHILE MOVING" }, { "LOCK ON / OFF", "C" }, { "JUMP", "SPACE" },
+      { "SPRINT", "SHIFT" }, { "JOURNAL / PAUSE", "ESC OR ENTER" }, { "TRIALS", "Z AT A PEDESTAL" }
+    };
+    for (int i = 0; i < 9; i++) {
+      int y = 82 + i * 15;
+      gfx.text(50, y, rows[i][0], rgb(170, 196, 220), 1);
+      gfx.text(270, y, rows[i][1], rgb(236, 240, 248), 1);
+    }
+    gfx.text(50, 212, "FOLLOW THE GOLD COMPASS MARKER. THE JOURNAL TRACKS EVERY QUEST.", rgb(110, 140, 165), 1);
+    gfx.text(50, 222, "PRESS Z / ENTER TO RETURN", rgb(220, 200, 140), 1);
+  }
 
   gfx.text(6, 258, "ORIGINAL WORK - NO AFFILIATION WITH ANY PUBLISHER", rgb(40, 52, 68), 1);
   gfx.vignette();
@@ -203,7 +233,13 @@ static void beginNew() {
   game.shardCount = 0;
   game.story = 0;
   game.gear = false;
-  game.player = Vec3(0, 0, 26);
+  game.maxhp = 6; game.hp = 6;
+  game.stamina = game.maxStamina;
+  game.flags = 0;
+  game.lockId = -1;
+  game.journalTab = 0;
+  game.titleHelp = false;
+  game.player = Vec3(0, 0, 30);
   game.hasSave = true;
   game.save();
   cinemaStart(0);
@@ -223,7 +259,8 @@ static void onConfirm() {
   audioEnsure();
   audioSfx(0);
   if (game.st == St::Title) {
-    if (game.titleSel == 2) { audioToggleMute(); return; }
+    if (game.titleHelp) { game.titleHelp = false; return; }
+    if (game.titleSel == 2) { game.titleHelp = true; return; }
     if (game.titleSel == 1) beginContinue();
     else beginNew();
   }
@@ -258,8 +295,13 @@ static void update(float dt) {
       if (game.dlgOn) {
         if (game.in.p(K_A) || game.in.p(K_START)) game.advanceDialogue();
       } else {
+        if (game.in.p(K_MENU) || game.in.p(K_START)) { game.st = St::Journal; game.journalTab = 0; audioSfx(7); break; }
         worldUpdate(game, dt);
       }
+      break;
+    case St::Journal:
+      journalUpdate(game, dt);
+      if (game.in.p(K_MENU) || game.in.p(K_B) || game.in.p(K_START)) { game.st = St::World; audioSetTrack(2); }
       break;
     case St::Trial:
       trialUpdate(game, dt);
@@ -308,6 +350,7 @@ static void render() {
     case St::World: worldDraw(game); break;
     case St::Trial: trialDraw(game); break;
     case St::Battle: battleDraw(game); break;
+    case St::Journal: journalDraw(game); break;
     case St::Ending: cinemaDraw(game); break;
     case St::GameOver: {
       gfx.clear(rgb(8, 4, 6));
@@ -331,10 +374,13 @@ static void handleKey(SDL_Keycode k, bool down) {
     case SDLK_RIGHT: case SDLK_d: key = K_RIGHT; break;
     case SDLK_UP: case SDLK_w: key = K_UP; break;
     case SDLK_DOWN: case SDLK_s: key = K_DOWN; break;
-    case SDLK_z: case SDLK_SPACE: key = K_A; break;
-    case SDLK_x: key = K_B; break;
+    case SDLK_z: case SDLK_j: key = K_A; break;
+    case SDLK_SPACE: key = K_JUMP; break;
+    case SDLK_c: key = K_LOCK; break;
+    case SDLK_LSHIFT: case SDLK_RSHIFT: key = K_SPRINT; break;
+    case SDLK_x: case SDLK_k: key = K_B; break;
     case SDLK_RETURN: case SDLK_KP_ENTER: key = K_START; break;
-    case SDLK_ESCAPE: key = K_MENU; break;
+    case SDLK_ESCAPE: case SDLK_TAB: key = K_MENU; break;
     case SDLK_q: key = K_CAML; break;
     case SDLK_e: key = K_CAMR; break;
     default: break;
@@ -412,6 +458,16 @@ EMSCRIPTEN_KEEPALIVE void ag_world() { game.story |= 1; worldEnter(game); game.s
 EMSCRIPTEN_KEEPALIVE void ag_grant(int n) { for (int i = 0; i < n && i < 17; i++) game.grantShard(i); }
 EMSCRIPTEN_KEEPALIVE void ag_trial_start(int id) { trialStart(id); game.st = St::Trial; game.fade = 0.0f; }
 EMSCRIPTEN_KEEPALIVE void ag_battle(int m) { battleStart(m); game.st = St::Battle; game.fade = 0.0f; }
+EMSCRIPTEN_KEEPALIVE int ag_hp() { return game.hp; }
+EMSCRIPTEN_KEEPALIVE int ag_maxhp() { return game.maxhp; }
+EMSCRIPTEN_KEEPALIVE int ag_lock() { return gLock >= 0 ? 1 : 0; }
+EMSCRIPTEN_KEEPALIVE int ag_near() { return gNearKind; }
+EMSCRIPTEN_KEEPALIVE int ag_enemies() { int n = 0; for (int i = 0; i < MAX_EN; i++) if (gEnemies[i].alive) n++; return n; }
+EMSCRIPTEN_KEEPALIVE void ag_tp(int x, int z) { game.player.x = (float)x; game.player.z = (float)z; }
+EMSCRIPTEN_KEEPALIVE void ag_journal() { game.st = St::Journal; game.journalTab = 0; }
+EMSCRIPTEN_KEEPALIVE void ag_close() { game.st = St::World; }
+EMSCRIPTEN_KEEPALIVE int ag_px() { return (int)(game.player.x * 10); }
+EMSCRIPTEN_KEEPALIVE int ag_pz() { return (int)(game.player.z * 10); }
 EMSCRIPTEN_KEEPALIVE int ag_pix() {
   long sum = 0; int n = 0;
   for (int i = 0; i < SW * SH; i += 997) { u32 c = gfx.fb[i]; sum += cr(c) + cg(c) + cb(c); n++; }

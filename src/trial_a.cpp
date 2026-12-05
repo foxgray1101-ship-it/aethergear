@@ -113,7 +113,7 @@ void trialAUpdate(float dt) {
         }
       }
     }
-    if (in.p(K_A) && ground) { S.vy = -350; audioSfx(6); }
+    if ((in.p(K_A) || in.p(K_JUMP)) && ground) { S.vy = -350; audioSfx(6); }
     S.px = clampf(S.px, 10, 470);
     if (S.py > 280) {
       S.lives--; audioSfx(5);
@@ -189,7 +189,7 @@ void trialAUpdate(float dt) {
     S.vy += 860 * dt;
     S.py += S.vy * dt;
     if (S.py > 200) { S.py = 200; S.vy = 0; S.phase = 1; } else S.phase = 0;
-    if (in.p(K_UP) && S.phase == 1) { S.vy = -330; audioSfx(6); }
+    if ((in.p(K_UP) || in.p(K_JUMP)) && S.phase == 1) { S.vy = -330; audioSfx(6); }
     S.timer = fmaxf(0, S.timer - dt);
     if (in.h(K_A) && S.timer <= 0) { addBullet(S.px + 10, S.py + 4, 330, 0); S.timer = 0.17f; audioSfx(0); }
     for (int b = 0; b < S.nb; b++) {

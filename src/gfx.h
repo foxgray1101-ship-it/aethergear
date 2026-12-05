@@ -50,6 +50,7 @@ struct Gfx {
   void gradientV(int y0, int y1, u32 top, u32 bot);
   void vignette();
   void dim(float f);
+  void tint(u32 c, float a);
   void scanlines(float a);
   u32 get(int x, int y) { if (x < 0 || y < 0 || x >= SW || y >= SH) return 0; return fb[y * SW + x]; }
 };

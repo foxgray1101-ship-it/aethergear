@@ -2,7 +2,7 @@
 #include "core.h"
 #include "gfx.h"
 
-enum class St { Title, Cinema, World, Trial, Battle, Ending, GameOver };
+enum class St { Title, Cinema, World, Trial, Battle, Journal, Ending, GameOver };
 
 struct Game {
   St st = St::Title;
@@ -18,6 +18,20 @@ struct Game {
   float fade = 1.0f;
   int titleSel = 0;
   bool hasSave = false;
+  bool titleHelp = false;
+
+  int hp = 6, maxhp = 6;
+  float stamina = 100.0f, maxStamina = 100.0f;
+  int flags = 0;
+  float dayTime = 0.36f;
+  float hurtFlash = 0.0f;
+  int lockId = -1;
+  int journalTab = 0;
+
+  float toastT = 0.0f;
+  char toast[96] = { 0 };
+  float bigT = 0.0f;
+  char big[64] = { 0 };
 
   // dialogue
   bool dlgOn = false;
@@ -34,7 +48,14 @@ struct Game {
   void grantShard(int i);
   void save();
   void load();
+  void sayToast(const char* s);
+  void sayBig(const char* s);
+  void damage(int n);
 };
+
+const char* questObjective(Game& g);
+void journalUpdate(Game& g, float dt);
+void journalDraw(Game& g);
 
 extern Game game;
 
