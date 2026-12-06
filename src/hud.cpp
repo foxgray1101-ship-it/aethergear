@@ -104,7 +104,13 @@ void worldDrawHud(Game& g) {
   gfx.textShadow(8, 69, sb, rgb(140, 210, 230), 1);
 
   drawCompass(g);
-  if (gLock >= 0) {
+  if (gDuel >= 0) {
+    gfx.textShadow(150, 31, "DUEL - ERASE IT", rgb(240, 120, 100), 1);
+    WEnemy& e = gEnemies[gDuel];
+    int w = 120;
+    gfx.rect(240 - w / 2, 42, w, 5, rgb(30, 16, 20));
+    gfx.rect(240 - w / 2, 42, (int)(w * clampi(e.hp, 0, e.maxhp) / (float)e.maxhp), 5, rgb(230, 80, 90));
+  } else if (gLock >= 0) {
     gfx.textShadow(150, 31, "LOCKED", rgb(240, 200, 120), 1);
   } else {
     gfx.textShadow(150, 31, "C: LOCK-ON", rgb(100, 120, 140), 1);

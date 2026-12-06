@@ -462,6 +462,9 @@ EMSCRIPTEN_KEEPALIVE int ag_hp() { return game.hp; }
 EMSCRIPTEN_KEEPALIVE int ag_maxhp() { return game.maxhp; }
 EMSCRIPTEN_KEEPALIVE int ag_lock() { return gLock >= 0 ? 1 : 0; }
 EMSCRIPTEN_KEEPALIVE int ag_near() { return gNearKind; }
+EMSCRIPTEN_KEEPALIVE int ag_duel() { return gDuel >= 0 ? 1 : 0; }
+EMSCRIPTEN_KEEPALIVE int ag_enemy_hp(int i) { if (i < 0 || i >= MAX_EN) return -1; return gEnemies[i].hp; }
+EMSCRIPTEN_KEEPALIVE void ag_hurt(int n) { game.hp -= n; if (game.hp < 0) game.hp = 0; game.hurtFlash = 0.5f; }
 EMSCRIPTEN_KEEPALIVE int ag_enemies() { int n = 0; for (int i = 0; i < MAX_EN; i++) if (gEnemies[i].alive) n++; return n; }
 EMSCRIPTEN_KEEPALIVE void ag_tp(int x, int z) { game.player.x = (float)x; game.player.z = (float)z; }
 EMSCRIPTEN_KEEPALIVE void ag_journal() { game.st = St::Journal; game.journalTab = 0; }

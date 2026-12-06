@@ -244,8 +244,8 @@ void Scene3D::addPyramid(const Vec3& c, float r, float h, u32 col) {
 
 bool projectPoint(const Vec3& p, const Cam& cam, int& sx, int& sy, float& depth) {
   Vec3 f = norm(cam.target - cam.pos);
-  Vec3 r = norm(cross(Vec3(0, 1, 0), f));
-  Vec3 u = cross(f, r);
+  Vec3 r = norm(cross(f, Vec3(0, 1, 0)));
+  Vec3 u = cross(r, f);
   Vec3 rel = p - cam.pos;
   float cz = dot(rel, f);
   if (cz < 0.25f) return false;
@@ -274,8 +274,8 @@ int farFirstCmp(const void* pa, const void* pb) {
 
 void Scene3D::render(const Cam& cam, u32 fogCol, float fogStart, float fogEnd) {
   Vec3 f = norm(cam.target - cam.pos);
-  Vec3 r = norm(cross(Vec3(0, 1, 0), f));
-  Vec3 u = cross(f, r);
+  Vec3 r = norm(cross(f, Vec3(0, 1, 0)));
+  Vec3 u = cross(r, f);
   float focal = (SH * 0.5f) / tanf(cam.fov * 0.5f);
   Vec3 light = norm(Vec3(0.55f, 0.8f, 0.35f));
 

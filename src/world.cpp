@@ -16,6 +16,7 @@ Vec3 gPlayerVel(0, 0, 0);
 float gJumpY = 0, gJumpV = 0, gSwingT = 0, gDodgeT = 0, gInvuln = 0;
 float gFaceX = 0, gFaceZ = -1;
 int gNearKind = 0, gNearId = -1;
+int gDuel = -1;
 
 WProp gTrees[16] = {
   { Vec3(30, 0, -28), 2.6f, 8 }, { Vec3(42, 0, -24), 2.4f, 7 }, { Vec3(48, 0, -12), 2.8f, 9 },
@@ -64,7 +65,9 @@ void worldResetEnemies() {
     e.pos = homes[i]; e.home = homes[i];
     e.yaw = 0; e.hp = (i == 3 ? 4 : 2); e.maxhp = e.hp;
     e.state = 0; e.t = frand(0.5f, 1.8f); e.flash = 0; e.respawn = 0;
-    e.alive = true; e.boss = (i == 3);
+    e.alive = ((game.flags & (512 << i)) == 0);
+    e.hp = e.alive ? e.maxhp : 0;
+    e.boss = (i == 3);
   }
   for (int i = 4; i < MAX_EN; i++) { gEnemies[i].alive = false; gEnemies[i].hp = 0; }
   gLock = -1;
@@ -93,6 +96,7 @@ void worldEnter(Game& g) {
   gJumpY = gJumpV = gSwingT = gDodgeT = gInvuln = 0;
   gFaceX = 0; gFaceZ = -1;
   gLock = -1;
+  gDuel = -1;
   g.stamina = g.maxStamina;
   if ((g.flags & 128) == 0) {
     g.player = Vec3(0, 0, 30);
@@ -120,9 +124,22 @@ static void hitEnemies(Game& g) {
     e.state = 3; e.t = 0.5f;
     e.pos.x += nx * 1.3f; e.pos.z += nz * 1.3f;
     audioSfx(2);
+    if (gDuel < 0) {
+      gDuel = i; gLock = i;
+      g.sayBig(e.boss ? "DUEL: HOLLOW BRUTE" : "DUEL: HOLLOW");
+      g.sayToast("Fight mode. Erase it with Z. X shields, tap X rolls.");
+      audioSfx(7);
+    }
     if (e.hp <= 0) {
-      e.alive = false; e.respawn = 9.0f;
-      g.sayToast(e.boss ? "THE BRUTE FALLS" : "HOLLOW FELLED");
+      e.alive = false;
+      e.hp = 0;
+      g.flags |= (512 << i);
+      g.save();
+      if (gDuel == i) gDuel = -1;
+      if (gLock == i) gLock = -1;
+      g.hp = std::min(g.maxhp, g.hp + 1);
+      g.sayBig(e.boss ? "BRUTE ERASED" : "HOLLOW ERASED");
+      g.sayToast("No respawn. The memory is gone for good.");
       audioSfx(3);
     }
   }
@@ -220,9 +237,13 @@ void worldUpdate(Game& g, float dt) {
     g.player = Vec3(0, 0, 30);
     gPlayerVel = Vec3(0, 0, 0);
     gJumpY = gJumpV = 0;
-    worldResetEnemies();
+    gDuel = -1;
+    gLock = -1;
+    for (int i = 0; i < gEnemyCount; i++) {
+      if (gEnemies[i].alive) { gEnemies[i].pos = gEnemies[i].home; gEnemies[i].state = 0; gEnemies[i].t = 1.0f; }
+    }
     g.sayBig("YOU FELL");
-    g.sayToast("The plaza returns you. Your shards are safe.");
+    g.sayToast("The plaza returns you. Shards and erased Hollows stay erased.");
     g.fade = 0.8f;
     audioSfx(1);
     return;
@@ -327,7 +348,7 @@ void worldUpdate(Game& g, float dt) {
 
   // attack / interact
   if (in.p(K_A)) {
-    if (gNearKind) interact(g);
+    if (gNearKind && gDuel < 0) interact(g);
     else {
       gSwingT = 0.3f;
       combo = (combo + 1) % 3;
@@ -341,17 +362,23 @@ void worldUpdate(Game& g, float dt) {
   for (int i = 0; i < gEnemyCount; i++) {
     WEnemy& e = gEnemies[i];
     e.flash = fmaxf(0, e.flash - dt);
-    if (!e.alive) {
-      e.respawn -= dt;
-      if (e.respawn <= 0) {
-        e.alive = true; e.hp = e.maxhp; e.pos = e.home; e.state = 0; e.t = 1.0f;
-      }
-      continue;
-    }
+    if (!e.alive) continue;
+    if (gDuel >= 0 && gDuel != i) { e.state = 0; continue; }
     float d = distXZ(g.player, e.pos);
     float fx = (g.player.x - e.pos.x) / (d + 0.001f);
     float fz = (g.player.z - e.pos.z) / (d + 0.001f);
     e.yaw = atan2f(fx, fz);
+    if (gDuel == i && d > 16.0f) {
+      gDuel = -1; gLock = -1;
+      g.sayToast("DISENGAGED - the Hollow is still out there.");
+    }
+    if (gDuel < 0 && d < 3.8f) {
+      gDuel = i; gLock = i;
+      e.state = 2; e.t = 0.6f;
+      g.sayBig(e.boss ? "DUEL: HOLLOW BRUTE" : "DUEL: HOLLOW");
+      g.sayToast("Fight mode. Erase it with Z. X shields, tap X rolls.");
+      audioSfx(7);
+    }
     if (e.state == 0) {
       e.t -= dt;
       e.pos.x = e.home.x + sinf(gWorldT * 0.8f + i) * 2.4f;
@@ -369,7 +396,7 @@ void worldUpdate(Game& g, float dt) {
     } else if (e.state == 2) {
       e.t -= dt;
       if (e.t <= 0) {
-        if (d < 4.4f && gInvuln <= 0 && gDodgeT <= 0) {
+        if (gDuel == i && d < 4.4f && gInvuln <= 0 && gDodgeT <= 0) {
           bool facing = gFaceX * (-fx) + gFaceZ * (-fz) > 0.15f;
           if (shield && facing) {
             g.stamina = fmaxf(0, g.stamina - 28);
@@ -378,7 +405,7 @@ void worldUpdate(Game& g, float dt) {
             audioSfx(1);
           } else {
             g.damage(e.boss ? 2 : 1);
-            g.sayToast("HIT");
+            g.sayToast("HIT - dodge or shield");
           }
           gInvuln = 0.9f;
           gPlayerVel.x -= fx * 7; gPlayerVel.z -= fz * 7;
@@ -389,7 +416,6 @@ void worldUpdate(Game& g, float dt) {
       e.t -= dt;
       if (e.t <= 0) { e.state = 1; }
     }
-    if (d < 2.2f && gInvuln <= 0) g.damage(1);
   }
 
   // items
@@ -423,7 +449,8 @@ void worldUpdate(Game& g, float dt) {
 const char* worldPrompt(Game& g) {
   static char buf[128];
   if (g.dlgOn) { buf[0] = 0; return buf; }
-  if (gNearKind == 1) snprintf(buf, sizeof(buf), "Z  ENTER TRIAL %02d - %s", gNearId + 1, TRIAL_SHORT[gNearId]);
+  if (gDuel >= 0) snprintf(buf, sizeof(buf), "DUEL  -  Z STRIKE   X SHIELD   TAP X ROLL   (RUN TO DISENGAGE)");
+  else if (gNearKind == 1) snprintf(buf, sizeof(buf), "Z  ENTER TRIAL %02d - %s", gNearId + 1, TRIAL_SHORT[gNearId]);
   else if (gNearKind == 2) snprintf(buf, sizeof(buf), "Z  TALK TO %s", gNearId == 0 ? "MIRA" : "SABLE");
   else if (gNearKind == 3) snprintf(buf, sizeof(buf), g.shardCount >= 17 ? "Z  OPEN THE NORTH GATE" : "Z  INSPECT THE SEAL");
   else if (gNearKind == 4) snprintf(buf, sizeof(buf), gChestOpen ? "Z  OPEN CHEST (EMPTY)" : "Z  OPEN CHEST");

@@ -43,6 +43,7 @@ extern Vec3 gPlayerVel;
 extern float gJumpY, gJumpV, gSwingT, gDodgeT, gInvuln;
 extern float gFaceX, gFaceZ;
 extern int gNearKind, gNearId;
+extern int gDuel;
 
 void worldDrawScene(Game& g, const Cam& cam, float t);
 void worldDrawHud(Game& g);

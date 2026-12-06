@@ -17,7 +17,10 @@ The game has been rebuilt around the language of familiar console adventures:
 
 - **Zelda-style combat and exploration** — hearts, sword combo, hold-to-shield, dodge roll
   with invulnerability frames, lock-on targeting, enemy wind-ups, a heart-container chest,
-  a pond, a forest, day/night, and a plaza full of memory pedestals.
+  a pond, a forest, day/night, and a plaza full of memory pedestals. **Enemy contact now
+  opens a duel instead of draining life**: lock on, erase the Hollow, and it is gone for
+  good. Defeated enemies never respawn — not after 10 seconds, not after you fall, and not
+  after you reload a save.
 - **Elder Scrolls-style guidance** — a top compass with a gold quest marker, a live
   minimap, a quest tracker, context prompts, and a four-tab **Journal** (Quest, Shards,
   Controls, Map) that pauses the world.
@@ -27,9 +30,11 @@ The game has been rebuilt around the language of familiar console adventures:
 - **Clear onboarding** — a HOW TO PLAY screen, a first-run control toast, signposts with
   real tips, "Heart Container" and "Shard Restored" banners, and an explicit objective at
   every stage.
-- **Fixes** — cinematic skipping now works, Continue resumes correctly, death returns you
-  to the plaza without losing shards, attacks and damage have hit feedback, interaction is
-  context-sensitive, and every trial is retryable.
+- **Fixes** — the 3D camera basis was corrected so **right is right**; contact starts a
+  fight instead of passive damage; defeated Hollows are permanently erased with no respawn
+  (persisted in the save); cinematic skipping works; Continue resumes correctly; death
+  returns you to the plaza without losing shards or reviving erased enemies; attacks and
+  damage have hit feedback; interaction is context-sensitive; every trial is retryable.
 
 ### Design references
 
@@ -53,8 +58,9 @@ A complete, short action JRPG built from scratch:
   moon move; torches and crystals glow.
 - **Third-person action combat** — lock on with `C`, strike with `Z` (three-hit combo),
   hold `X` to shield, tap `X` while moving to roll through attacks, sprint with `Shift`,
-  and jump with `Space`. Enemies patrol, chase, telegraph and lunge; you have six hearts
-  and a stamina bar.
+  and jump with `Space`. Enemies patrol and chase; getting close starts a **duel** with a
+  dedicated HUD, enemy health bar and locked camera. Win and the Hollow is erased
+  permanently. You have six hearts and a stamina bar.
 - **An explorable plaza** — 17 memory pedestals in a ring, Mira and Sable by the fountain,
   a stone path to the north gate, a pond, a forest of low-poly pines, rocks, signposts,
   a hidden heart-container chest, roaming Hollows, and collectible aether motes.
